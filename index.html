@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agenda Semanal</title>
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      color: #202124;
+      background: #fff;
+    }
+
+    header {
+      background: #202124;
+      color: white;
+      padding: 17px 22px;
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    .heading {
+      background: #eee;
+      color: #28558a;
+      padding: 15px 22px;
+      font-size: 23px;
+      font-weight: bold;
+    }
+
+    .navigation {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 18px 12px;
+      border-bottom: 1px solid #ddd;
+    }
+
+    button {
+      border: 0;
+      background: transparent;
+      font-size: 21px;
+      cursor: pointer;
+      color: #444;
+      padding: 7px 10px;
+    }
+
+    #weekLabel {
+      font-size: 16px;
+      font-weight: 500;
+    }
+
+    #agenda {
+      padding: 0 15px 25px;
+    }
+
+    .day {
+      border-bottom: 1px solid #ddd;
+      padding: 13px 0;
+    }
+
+    .day-title {
+      color: #28558a;
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+
+    .event {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 8px 0;
+      font-size: 14px;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+
+    .event:hover {
+      background: #f2f3f7;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      min-width: 8px;
+      margin-top: 5px;
+      border-radius: 50%;
+      background: #9a9cff;
+    }
+
+    .time {
+      min-width: 105px;
+      white-space: nowrap;
+    }
+
+    .event-title {
+      font-weight: 500;
+    }
+
+    .empty {
+      color: #888;
+      font-size: 13px;
+    }
+
+    #status {
+      padding: 20px;
+      color: #777;
+      text-align: center;
+    }
+
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.48);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 15px;
+    }
+
+    .modal-content {
+      background: white;
+      width: 100%;
+      max-width: 480px;
+      max-height: 85vh;
+      overflow-y: auto;
+      border-radius: 8px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.2);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 18px;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .modal-header h2 {
+      color: #28558a;
+      font-size: 20px;
+      margin: 0;
+      line-height: 1.35;
+    }
+
+    .close {
+      font-size: 25px;
+      padding: 0 5px;
+    }
+
+    .modal-body {
+      padding: 18px;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .detail {
+      margin-bottom: 16px;
+    }
+
+    .detail-label {
+      display: block;
+      font-weight: bold;
+      color: #555;
+      margin-bottom: 4px;
+    }
+
+    .description {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .description p {
+      margin: 0 0 10px;
+    }
+
+    .description p:last-child {
+      margin-bottom: 0;
+    }
+
+    .description ul,
+    .description ol {
+      padding-left: 22px;
+      margin: 8px 0;
+    }
+
+    .description a,
+    .location-link {
+      color: #28558a;
+      overflow-wrap: anywhere;
+      text-decoration: underline;
+    }
+
+    .location-link {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>Agenda Semanal</header>
+
+  <div class="heading">Milongas CDMX</div>
+
+  <div class="navigation">
+    <button onclick="changeWeek(-1)">‹</button>
+    <span id="weekLabel"></span>
+    <button onclick="changeWeek(1)">›</button>
+    <button onclick="goToday()" title="Hoy">▣</button>
+  </div>
+
+  <div id="status">Cargando agenda...</div>
+
+  <main id="agenda"></main>
+
+  <div class="modal" id="eventModal" onclick="closeOutside(event)">
+    <div class="modal-content">
+
+      <div class="modal-header">
+        <h2 id="modalTitle"></h2>
+        <button class="close" onclick="closeModal()">×</button>
+      </div>
+
+      <div class="modal-body" id="modalBody"></div>
+
+    </div>
+  </div>
+
+  <script>
+    let currentMonday = getMonday(new Date());
+    let currentEvents = [];
+
+    function getMonday(date) {
+      const d = new Date(date);
+
+      d.setHours(0, 0, 0, 0);
+
+      const day = d.getDay();
+
+      d.setDate(
+        d.getDate() + (day === 0 ? -6 : 1 - day)
+      );
+
+      return d;
+    }
+
+    function dateKey(date) {
+      return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')
+      ].join('-');
+    }
+
+    function changeWeek(amount) {
+      currentMonday.setDate(
+        currentMonday.getDate() + amount * 7
+      );
+
+      loadAgenda();
+    }
+
+    function goToday() {
+      currentMonday = getMonday(new Date());
+      loadAgenda();
+    }
+
+    function loadAgenda() {
+      const sunday = new Date(currentMonday);
+
+      sunday.setDate(sunday.getDate() + 6);
+
+      const options = {
+        day: 'numeric',
+        month: 'short'
+      };
+
+      document.getElementById('weekLabel').textContent =
+        currentMonday.toLocaleDateString('es-MX', options) +
+        ' – ' +
+        sunday.toLocaleDateString('es-MX', options);
+
+      document.getElementById('status').textContent =
+        'Cargando agenda...';
+
+      document.getElementById('agenda').innerHTML = '';
+
+      if (typeof google === 'undefined' || !google.script || !google.script.run) {
+        document.getElementById('status').textContent =
+          'No se pudo conectar con Google Apps Script. Verifica que la implementación esté activa y publica.';
+        return;
+      }
+
+      google.script.run
+        .withSuccessHandler(showAgenda)
+        .withFailureHandler(function(error) {
+          document.getElementById('status').textContent =
+            'Error al cargar la agenda: ' + (error && error.message ? error.message : 'Error desconocido');
+        })
+        .getWeekEvents(dateKey(currentMonday));
+    }
+
+    function escapeHTML(text) {
+      return String(text).replace(/[&<>"']/g, function(c) {
+        return {
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        }[c];
+      });
+    }
+
+    function formatDescription(text) {
+      if (!text) return '';
+
+      let source = String(text);
+
+      const hasEscapedMarkup =
+        /&lt;\/?(?:p|span|b|strong|i|em|u|ul|ol|li|a|br)\b/i.test(source);
+
+      if (hasEscapedMarkup) {
+        const decoder = document.createElement('textarea');
+        decoder.innerHTML = source;
+        source = decoder.value;
+      }
+
+      const parser = new DOMParser();
+
+      const doc = parser.parseFromString(
+        source,
+        'text/html'
+      );
+
+      const allowedTags = [
+        'P', 'BR', 'B', 'STRONG', 'I', 'EM',
+        'U', 'UL', 'OL', 'LI', 'A'
+      ];
+
+      function cleanNode(node) {
+
+        if (node.nodeType === Node.TEXT_NODE) {
+          return document.createTextNode(node.textContent);
+        }
+
+        if (node.nodeType !== Node.ELEMENT_NODE) {
+          return document.createDocumentFragment();
+        }
+
+        const tag = node.tagName;
+
+        if (!allowedTags.includes(tag)) {
+
+          const fragment = document.createDocumentFragment();
+
+          Array.from(node.childNodes).forEach(child => {
+            fragment.appendChild(cleanNode(child));
+          });
+
+          return fragment;
+        }
+
+        const element = document.createElement(
+          tag.toLowerCase()
+        );
+
+        if (tag === 'A') {
+
+          const href = node.getAttribute('href');
+
+          try {
+            const url = new URL(
+              href,
+              window.location.href
+            );
+
+            if (
+              url.protocol === 'http:' ||
+              url.protocol === 'https:'
+            ) {
+              element.href = url.href;
+              element.target = '_blank';
+              element.rel = 'noopener noreferrer';
+            }
+
+          } catch (error) {
+          }
+        }
+
+        Array.from(node.childNodes).forEach(child => {
+          element.appendChild(cleanNode(child));
+        });
+
+        return element;
+      }
+
+      const container = document.createElement('div');
+
+      Array.from(doc.body.childNodes).forEach(node => {
+        container.appendChild(cleanNode(node));
+      });
+
+      return container.innerHTML;
+    }
+
+    function showAgenda(events) {
+
+      currentEvents = Array.isArray(events) ? events : [];
+
+      document.getElementById('status').textContent = '';
+
+      const agenda = document.getElementById('agenda');
+
+      agenda.innerHTML = '';
+
+      for (let i = 0; i < 7; i++) {
+
+        const day = new Date(currentMonday);
+
+        day.setDate(day.getDate() + i);
+
+        const key = dateKey(day);
+
+        const title = day.toLocaleDateString('es-MX', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'short'
+        });
+
+        const dayEvents = currentEvents.filter(e => e.date === key);
+
+        const section = document.createElement('section');
+
+        section.className = 'day';
+
+        let html =
+          '<div class="day-title">' +
+          escapeHTML(title) +
+          '</div>';
+
+        if (dayEvents.length === 0) {
+
+          html += '<div class="empty">Sin eventos</div>';
+
+        } else {
+
+          dayEvents.forEach(function(event) {
+
+            const eventIndex = currentEvents.indexOf(event);
+
+            const time = event.allDay
+              ? 'Todo el día'
+              : event.start + ' – ' + event.end;
+
+            html +=
+              '<div class="event" role="button" tabindex="0" ' +
+              'onclick="openEvent(' + eventIndex + ')" ' +
+              'onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openEvent(' + eventIndex + ')}">' +
+
+              '<span class="dot"></span>' +
+
+              '<span class="time">' +
+              escapeHTML(time) +
+              '</span>' +
+
+              '<span class="event-title">' +
+              escapeHTML(event.title) +
+              '</span>' +
+
+              '</div>';
+          });
+        }
+
+        section.innerHTML = html;
+
+        agenda.appendChild(section);
+      }
+    }
+
+    function openEvent(index) {
+
+      const e = currentEvents[index];
+      if (!e) return;
+
+      document.getElementById('modalTitle').textContent =
+        e.title;
+
+      let html = '';
+
+      html +=
+        '<div class="detail">' +
+        '<span class="detail-label">Fecha</span>' +
+        escapeHTML(e.dateStart) +
+        '</div>';
+
+      html +=
+        '<div class="detail">' +
+        '<span class="detail-label">Horario</span>' +
+
+        (
+          e.allDay
+            ? 'Todo el día'
+            : escapeHTML(e.start) + ' – ' + escapeHTML(e.end)
+        ) +
+
+        (
+          !e.allDay && e.dateStart !== e.dateEnd
+            ? ' <br><small>Termina el ' +
+              escapeHTML(e.dateEnd) +
+              '</small>'
+            : ''
+        ) +
+
+        '</div>';
+
+      if (e.location) {
+
+        html +=
+          '<div class="detail">' +
+          '<span class="detail-label">Ubicación</span>' +
+
+          '<a class="location-link" target="_blank" rel="noopener" href="' +
+          'https://www.google.com/maps/search/?api=1&query=' +
+          encodeURIComponent(e.location) +
+          '">' +
+
+          escapeHTML(e.location) +
+
+          '</a></div>';
+      }
+
+      if (e.description) {
+
+        html +=
+          '<div class="detail">' +
+          '<span class="detail-label">Información</span>' +
+
+          '<div class="description">' +
+          formatDescription(e.description) +
+          '</div>' +
+
+          '</div>';
+      }
+
+      if (!e.location && !e.description) {
+
+        html +=
+          '<div class="empty">' +
+          'Este evento no tiene más información.' +
+          '</div>';
+      }
+
+      document.getElementById('modalBody').innerHTML = html;
+
+      document.getElementById('eventModal').style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('eventModal').style.display = 'none';
+    }
+
+    function closeOutside(event) {
+      if (event.target.id === 'eventModal') {
+        closeModal();
+      }
+    }
+
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape') {
+        closeModal();
+      }
+    });
+
+    loadAgenda();
+
+  </script>
+
+</body>
+</html>
