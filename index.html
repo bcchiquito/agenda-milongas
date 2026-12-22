@@ -239,6 +239,7 @@
   <script>
     let currentMonday = getMonday(new Date());
     let currentEvents = [];
+    let allEventsCache = null;
 
     function getMonday(date) {
       const d = new Date(date);
@@ -262,6 +263,21 @@
       ].join('-');
     }
 
+    function formatShortDate(date) {
+      return date.toLocaleDateString('es-MX', {
+        day: 'numeric',
+        month: 'short'
+      });
+    }
+
+    function formatTimeMX(date) {
+      return date.toLocaleTimeString('es-MX', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      });
+    }
+
     function changeWeek(amount) {
       currentMonday.setDate(
         currentMonday.getDate() + amount * 7
@@ -273,6 +289,73 @@
     function goToday() {
       currentMonday = getMonday(new Date());
       loadAgenda();
+    }
+
+    function normalizeJsonEvents(rawData) {
+      const list = Array.isArray(rawData)
+        ? rawData
+        : (rawData && Array.isArray(rawData.events) ? rawData.events : []);
+
+      const normalized = [];
+
+      list.forEach(function(item) {
+        if (!item) return;
+
+        if (item.date && item.dateStart) {
+          normalized.push(item);
+          return;
+        }
+
+        const startDate = new Date(item.start);
+        const endDate = new Date(item.end);
+        if (isNaN(startDate.getTime())) return;
+
+        const safeEnd = isNaN(endDate.getTime()) ? startDate : endDate;
+        const allDay = Boolean(item.allDay);
+
+        const startDay = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+        const endDay = new Date(safeEnd.getFullYear(), safeEnd.getMonth(), safeEnd.getDate());
+
+        if (allDay && safeEnd > startDate) {
+          endDay.setDate(endDay.getDate() - 1);
+          if (endDay < startDay) endDay.setTime(startDay.getTime());
+        }
+
+        const dateStartLabel = formatShortDate(startDay);
+        const dateEndLabel = formatShortDate(endDay);
+        const startTimeLabel = formatTimeMX(startDate);
+        const endTimeLabel = formatTimeMX(safeEnd);
+
+        const cursor = new Date(startDay);
+        while (cursor <= endDay) {
+          normalized.push({
+            title: item.title || 'Evento',
+            date: dateKey(cursor),
+            dateStart: dateStartLabel,
+            dateEnd: dateEndLabel,
+            start: startTimeLabel,
+            end: endTimeLabel,
+            allDay: allDay,
+            location: item.location || '',
+            description: item.description || ''
+          });
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      });
+
+      return normalized;
+    }
+
+    function filterEventsForWeek(events, monday) {
+      const sunday = new Date(monday);
+      sunday.setDate(sunday.getDate() + 6);
+
+      const startKey = dateKey(monday);
+      const endKey = dateKey(sunday);
+
+      return events.filter(function(ev) {
+        return ev.date >= startKey && ev.date <= endKey;
+      });
     }
 
     function loadAgenda() {
@@ -295,19 +378,26 @@
 
       document.getElementById('agenda').innerHTML = '';
 
-      if (typeof google === 'undefined' || !google.script || !google.script.run) {
-        document.getElementById('status').textContent =
-          'No se pudo conectar con Google Apps Script. Verifica que la implementación esté activa y publica.';
+      if (allEventsCache !== null) {
+        showAgenda(filterEventsForWeek(allEventsCache, currentMonday));
         return;
       }
 
-      google.script.run
-        .withSuccessHandler(showAgenda)
-        .withFailureHandler(function(error) {
+      fetch('./eventos.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function(response) {
+          if (!response.ok) {
+            throw new Error('No se pudo leer eventos.json (' + response.status + ')');
+          }
+          return response.json();
+        })
+        .then(function(data) {
+          allEventsCache = normalizeJsonEvents(data);
+          showAgenda(filterEventsForWeek(allEventsCache, currentMonday));
+        })
+        .catch(function(error) {
           document.getElementById('status').textContent =
             'Error al cargar la agenda: ' + (error && error.message ? error.message : 'Error desconocido');
-        })
-        .getWeekEvents(dateKey(currentMonday));
+        });
     }
 
     function escapeHTML(text) {
