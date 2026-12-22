@@ -359,15 +359,19 @@
 
       sunday.setDate(sunday.getDate() + 6);
 
-      const options = {
-        day: 'numeric',
-        month: 'short'
-      };
+      function formatRangeDate(date) {
+        const dayNum = date.getDate();
+        const monthShort = date.toLocaleDateString('es-MX', { month: 'short' })
+          .replace('.', '')
+          .slice(0, 3)
+          .toUpperCase();
+        return `${dayNum} ${monthShort}`;
+      }
 
       document.getElementById('weekLabel').textContent =
-        currentMonday.toLocaleDateString('es-MX', options) +
+        formatRangeDate(currentMonday) +
         ' – ' +
-        sunday.toLocaleDateString('es-MX', options);
+        formatRangeDate(sunday);
 
       document.getElementById('status').textContent =
         'Cargando agenda...';
