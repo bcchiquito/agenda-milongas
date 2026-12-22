@@ -522,11 +522,12 @@
 
         const key = dateKey(day);
 
-        const title = day.toLocaleDateString('es-MX', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'short'
-        });
+       const weekday = day.toLocaleDateString('es-MX', { weekday: 'long' });
+        const dayNum = day.getDate();
+        const monthShort = day.toLocaleDateString('es-MX', { month: 'short' })
+          .replace('.', '')
+          .slice(0, 3);
+        const title = `${weekday}, ${dayNum} ${monthShort}`;
 
         const dayEvents = currentEvents.filter(e => e.date === key);
 
