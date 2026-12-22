@@ -326,21 +326,17 @@
         const startTimeLabel = formatTimeMX(startDate);
         const endTimeLabel = formatTimeMX(safeEnd);
 
-        const cursor = new Date(startDay);
-        while (cursor <= endDay) {
-          normalized.push({
-            title: item.title || 'Evento',
-            date: dateKey(cursor),
-            dateStart: dateStartLabel,
-            dateEnd: dateEndLabel,
-            start: startTimeLabel,
-            end: endTimeLabel,
-            allDay: allDay,
-            location: item.location || '',
-            description: item.description || ''
-          });
-          cursor.setDate(cursor.getDate() + 1);
-        }
+        normalized.push({
+          title: item.title || 'Evento',
+          date: dateKey(startDay),
+          dateStart: dateStartLabel,
+          dateEnd: dateEndLabel,
+          start: startTimeLabel,
+          end: endTimeLabel,
+          allDay: allDay,
+          location: item.location || '',
+          description: item.description || ''
+        });
       });
 
       return normalized;
